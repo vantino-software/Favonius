@@ -18,9 +18,11 @@ in a minor release. See [Stability](#stability).
   address on every packet, which macOS refuses on a connected UDP socket
   (`EISCONN`; Linux accepts it). Every data packet was dropped and logged
   only at debug level. The handshake does not use that backend, so it
-  completed, and the transfer then stalled with no chunk acknowledged. A
-  connected socket is now written without an address, and a send failure
-  other than a full buffer is logged as a warning.
+  completed, and the transfer then stalled with no chunk acknowledged. The
+  per-stream senders and the key-update and finish packets also name their
+  destination, so on macOS the data socket is no longer connected at all;
+  the send backend also writes a connected socket without an address, and
+  a send failure other than a full buffer is logged as a warning.
 - **A Windows daemon refused every drive-letter destination.** It
   canonicalizes its `--dest-root` to the verbatim form (`\\?\C:\...`), and
   a destination written `C:\...` never compared as being under it, so every

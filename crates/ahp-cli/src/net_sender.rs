@@ -2249,6 +2249,15 @@ a time; retry when it is free",
     // Create a separate socket for DATA packets, pointed at the data port.
     // Same family as the destination; see the control socket above.
     let data_socket = UdpSocket::bind(bind_any).await?;
+    // Connected everywhere but macOS. Every send on this socket names its
+    // destination: the per-stream senders each write to their own port, and
+    // KEY_UPDATE / FINISH go through `send_to`. Linux and Windows let an
+    // address override the connection; macOS (XNU, as the BSDs) refuses any
+    // `sendto` with an address on a connected UDP socket with EISCONN, so a
+    // connected data socket there could send nothing at all. Nothing reads
+    // from this socket (feedback arrives on the control socket), so leaving
+    // it unconnected costs macOS only the kernel's cached route.
+    #[cfg(not(target_os = "macos"))]
     data_socket.connect(data_remote).await?;
 
     // ── Path probing (on control socket) ─────────────────────────────────
