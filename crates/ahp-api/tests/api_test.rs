@@ -186,20 +186,19 @@ async fn test_resume_transfer() {
     let created: TransferResponse = resp.json().await.unwrap();
     assert_eq!(created.state, "New");
 
-    // Resume the transfer
+    // Resuming by id is refused: nothing would be restarted.
     let resp = client
         .post(format!("{}/transfers/{}/resume", base_url, created.id))
         .send()
         .await
         .unwrap();
 
-    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.status(), 501);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert!(body["error"].as_str().unwrap().contains("not supported"), "{body}");
 
-    let resumed: TransferResponse = resp.json().await.unwrap();
-    assert_eq!(resumed.id, created.id);
-    assert_eq!(resumed.state, "Resuming", "Expected state to be Resuming after resume");
-
-    // Verify the state via GET (background task may race with resume).
+    // And it leaves the state alone (the source does not exist, so the
+    // background task may or may not have failed by now).
     let resp = client
         .get(format!("{}/transfers/{}", base_url, created.id))
         .send()
@@ -209,8 +208,8 @@ async fn test_resume_transfer() {
     assert_eq!(resp.status(), 200);
     let fetched: TransferResponse = resp.json().await.unwrap();
     assert!(
-        fetched.state == "Resuming" || fetched.state == "Failed",
-        "Expected Resuming or Failed, got {}",
+        fetched.state == "New" || fetched.state == "Active" || fetched.state == "Failed",
+        "a refused resume changed the state to {}",
         fetched.state,
     );
 
@@ -291,18 +290,15 @@ async fn test_full_workflow() {
         );
     }
 
-    // Resume the second transfer
+    // Resuming the second is refused, and changes no transfer's state.
     let resp = client
         .post(format!("{}/transfers/{}/resume", base_url, ids[1]))
         .send()
         .await
         .unwrap();
 
-    assert_eq!(resp.status(), 200);
-    let resumed: TransferResponse = resp.json().await.unwrap();
-    assert_eq!(resumed.state, "Resuming");
+    assert_eq!(resp.status(), 501);
 
-    // Verify states: second is Resuming, others may be New/Active/Failed.
     for (i, id) in ids.iter().enumerate() {
         let resp = client
             .get(format!("{}/transfers/{}", base_url, id))
@@ -312,20 +308,11 @@ async fn test_full_workflow() {
 
         assert_eq!(resp.status(), 200);
         let t: TransferResponse = resp.json().await.unwrap();
-
-        if i == 1 {
-            assert_eq!(
-                t.state, "Resuming",
-                "Transfer 1 expected Resuming, got {}",
-                t.state
-            );
-        } else {
-            assert!(
-                t.state == "New" || t.state == "Active" || t.state == "Failed",
-                "Transfer {} unexpected state: {}",
-                i, t.state,
-            );
-        }
+        assert!(
+            t.state == "New" || t.state == "Active" || t.state == "Failed",
+            "Transfer {} unexpected state: {}",
+            i, t.state,
+        );
     }
 
     // Health check still works

@@ -170,7 +170,7 @@ enum Command {
         #[arg(long)]
         exclude: Option<String>,
     },
-    /// Resume an interrupted transfer
+    /// Not supported yet: use `send --resume` to continue an interrupted transfer
     Resume {
         transfer_id: String,
     },

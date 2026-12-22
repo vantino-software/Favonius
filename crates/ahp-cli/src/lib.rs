@@ -122,7 +122,7 @@ impl FavoniusClient {
             .map_err(|e| CliError::Parse(e.to_string()))
     }
 
-    /// POST /transfers/:id/resume - resume an interrupted transfer
+    /// POST /transfers/:id/resume - not implemented by the daemon (501)
     pub async fn resume_transfer(&self, id: &str) -> Result<TransferResponse, CliError> {
         let resp = self.authed(self.client
             .post(format!("{}/transfers/{}/resume", self.base_url, id)))
@@ -132,6 +132,13 @@ impl FavoniusClient {
 
         if resp.status() == reqwest::StatusCode::NOT_FOUND {
             return Err(CliError::NotFound(id.to_string()));
+        }
+        if resp.status() == reqwest::StatusCode::NOT_IMPLEMENTED {
+            return Err(CliError::Api(
+                "the daemon cannot resume a transfer by id; run the original \
+                 `favonius send` again with --resume to send only what is missing"
+                    .to_string(),
+            ));
         }
         if !resp.status().is_success() {
             return Err(CliError::Api(format!("HTTP {}", resp.status())));

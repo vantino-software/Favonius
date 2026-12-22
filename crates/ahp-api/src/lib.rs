@@ -807,20 +807,26 @@ async fn get_transfer(
     }
 }
 
-/// POST /transfers/:id/resume -- resume an interrupted transfer.
+/// POST /transfers/:id/resume -- not implemented; answers 501.
+///
+/// This used to set the state to `Resuming` and answer 200 without
+/// restarting anything. The transfer's state is left alone, so a caller
+/// polling it still sees what actually happened. An unknown id stays a 404.
 async fn resume_transfer(
     State(state): State<AppState>,
     Path(id): Path<String>,
-) -> Result<Json<TransferResponse>, StatusCode> {
-    tracing::info!(transfer_id = %id, "resume transfer");
-    let mut engine = lock_engine(&state.engine);
-    match engine.get_mut(&id) {
-        Some(t) => {
-            t.state = TransferState::Resuming;
-            Ok(Json(transfer_to_response(t)))
-        }
-        None => Err(StatusCode::NOT_FOUND),
+) -> Response {
+    if lock_engine(&state.engine).get(&id).is_none() {
+        return StatusCode::NOT_FOUND.into_response();
     }
+    tracing::warn!(transfer_id = %id, "resume by transfer id is not supported");
+    (
+        StatusCode::NOT_IMPLEMENTED,
+        Json(serde_json::json!({
+            "error": "resuming a transfer by id is not supported; nothing was restarted"
+        })),
+    )
+        .into_response()
 }
 
 /// GET /metrics -- Prometheus metrics endpoint.

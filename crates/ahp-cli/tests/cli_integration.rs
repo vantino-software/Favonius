@@ -108,14 +108,13 @@ async fn test_cli_multiple_transfers_and_resume() {
     assert_eq!(all.len(), 3);
     println!("Listed {} transfers", all.len());
 
-    // Resume one
-    let resumed = client.resume_transfer(&t2.id).await.unwrap();
-    assert_eq!(resumed.state, "Resuming");
-    println!("Resumed transfer {}: state={}", t2.id, resumed.state);
+    // Resuming by id is refused, and says what to run instead.
+    let err = client.resume_transfer(&t2.id).await.unwrap_err();
+    assert!(err.to_string().contains("send` again with --resume"), "{err}");
 
-    // Verify the resumed state persists
+    // The refusal leaves the state alone.
     let check = client.get_transfer(&t2.id).await.unwrap();
-    assert_eq!(check.state, "Resuming");
+    assert_ne!(check.state, "Resuming");
 
     // Others may have failed (source files don't exist).
     let check1 = client.get_transfer(&t1.id).await.unwrap();
@@ -186,10 +185,9 @@ async fn test_cli_full_workflow() {
     assert_eq!(all.len(), 2);
     println!("[5/6] Listed {} transfers", all.len());
 
-    // 6. Resume the first transfer
-    let resumed = client.resume_transfer(&send.id).await.unwrap();
-    assert_eq!(resumed.state, "Resuming");
-    println!("[6/6] Resumed {}: state={}", resumed.id, resumed.state);
+    // 6. Resuming by id is refused
+    assert!(client.resume_transfer(&send.id).await.is_err());
+    println!("[6/6] Resume by id: refused");
 
     println!("=== All CLI workflow steps PASSED ===");
 }

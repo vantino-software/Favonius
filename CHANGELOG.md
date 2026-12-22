@@ -51,6 +51,11 @@ in a minor release. See [Stability](#stability).
 
 ### Changed
 
+- **`favonius resume <id>` and `POST /transfers/:id/resume` now say they are
+  not supported** (HTTP 501). They used to answer success and mark the
+  transfer `Resuming`, but nothing was ever restarted. To continue an
+  interrupted transfer, run the original `favonius send` again with
+  `--resume`, which sends only what is missing and is unchanged.
 - The Windows and macOS CI jobs run the end-to-end tests of `ahp-cli` and
   `ahp-crypto`. They used to run unit tests only, which is why none of the
   above showed.
