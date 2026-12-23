@@ -28,15 +28,6 @@ pub fn would_block_retry(kind: std::io::ErrorKind, attempt: usize) -> Option<Dur
     }
 }
 
-/// Chunk size for splitting a batch of `len` packets into at most
-/// `max_chunks` contiguous runs (via `slice::chunks`). Consecutive packets
-/// stay in the same run, so a worker that sends one run preserves the
-/// original stage order within it.
-pub fn contiguous_chunk_size(len: usize, max_chunks: usize) -> usize {
-    debug_assert!(max_chunks > 0);
-    len.div_ceil(max_chunks).max(1)
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
     #[error("I/O error: {0}")]
@@ -98,9 +89,8 @@ pub trait PacketBatchSender: Send {
     ///
     /// Backends that buffer packets contiguously (Linux GSO, Windows USO,
     /// sendmmsg) override this to give the caller a slice into their
-    /// internal buffer. Backends that send asynchronously (e.g., macOS
-    /// parallel sendmsg) cannot support post-stage modification — the
-    /// default no-op signals to the caller that mutations must be applied
+    /// internal buffer. A backend that does not (macOS sendto) keeps the
+    /// default no-op, which signals to the caller that mutations must be applied
     /// before staging.
     ///
     /// Returns true if the closure was invoked, false if the backend
@@ -235,31 +225,5 @@ mod tests {
         ] {
             assert_eq!(would_block_retry(kind, 0), None);
         }
-    }
-
-    #[test]
-    fn contiguous_chunks_cover_the_batch_in_order() {
-        let v: Vec<usize> = (0..10).collect();
-
-        // 10 packets over 4 workers: chunk size 3 → runs of 3,3,3,1,
-        // each preserving stage order.
-        let size = contiguous_chunk_size(10, 4);
-        let chunks: Vec<&[usize]> = v.chunks(size).collect();
-        assert_eq!(chunks.len(), 4);
-        assert_eq!(chunks[0], &[0, 1, 2]);
-        assert_eq!(chunks[1], &[3, 4, 5]);
-        assert_eq!(chunks[2], &[6, 7, 8]);
-        assert_eq!(chunks[3], &[9]);
-
-        // Fewer packets than workers: one packet per chunk, no empty runs.
-        let size = contiguous_chunk_size(3, 4);
-        assert_eq!(size, 1);
-        assert_eq!(v[..3].chunks(size).count(), 3);
-
-        // A single worker takes the whole batch in order.
-        assert_eq!(contiguous_chunk_size(64, 1), 64);
-
-        // An empty batch must not divide by zero or produce a zero size.
-        assert!(contiguous_chunk_size(0, 4) >= 1);
     }
 }

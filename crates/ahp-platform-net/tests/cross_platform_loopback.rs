@@ -108,7 +108,7 @@ fn modify_last_packet_when_supported() {
     // Backends that support post-stage mutation (Linux GSO/sendmmsg,
     // Windows USO/sendto-loop) will report `true` and the receiver
     // should see the mutated bytes. Backends that don't (macOS
-    // parallel sendmsg) report `false` and we accept either outcome.
+    // sendto) report `false` and we accept either outcome.
     let receiver = UdpSocket::bind("127.0.0.1:0").expect("bind receiver");
     receiver
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -138,8 +138,7 @@ fn modify_last_packet_when_supported() {
     if supports {
         assert_eq!(buf[0], 0xAB, "post-stage mutation should be visible on the wire");
     } else {
-        // Async backend (macOS parallel sendmsg): the staged payload
-        // is queued in a worker channel and cannot be mutated, so the
+        // macOS sendto does not offer post-stage mutation, so the
         // original byte (set by `make_payload(0)`) arrives.
         assert_eq!(buf[0], 0x00, "unmutated packet should arrive untouched");
     }

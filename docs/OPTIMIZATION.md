@@ -339,6 +339,13 @@ on Favonius's roadmap as a Phase-2 follow-up after USO.
 
 ## macOS: parallel sendmsg + dispatch queues {#macos}
 
+> **Tried and removed (0.3.1).** The worker-thread design below shipped with
+> all workers sharing one socket. The kernel serialises sends per socket, and
+> each flush waited for a thread to wake. One `sendto` per packet on the
+> calling thread was faster on every machine measured, idle or loaded; see
+> `crates/ahp-platform-net/src/macos/sendto.rs`. One socket per worker has
+> not been measured.
+
 macOS is the most constrained of the three platforms. There is **no UDP
 segmentation offload** equivalent at the BSD socket layer. Apple does not
 expose any kernel API that lets userspace submit one buffer and get N

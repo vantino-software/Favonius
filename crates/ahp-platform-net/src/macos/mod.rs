@@ -2,15 +2,13 @@
 // Copyright (c) 2025-2026 Vantino SàRL
 // SPDX-License-Identifier: Apache-2.0
 
-//! macOS backend: parallel sendmsg with worker threads.
+//! macOS backend: single-datagram sends and receives.
 //!
-//! macOS has no UDP segmentation offload (no GSO/USO equivalent at the
-//! BSD socket layer). The only way to scale UDP send throughput on macOS
-//! is to parallelize across multiple worker threads, each running a tight
-//! sendto loop. The kernel processes them concurrently across CPU cores.
+//! macOS has no UDP segmentation offload (no GSO/USO equivalent at the BSD
+//! socket layer) and no public batched send or receive syscall.
 
-mod parallel_sendmsg;
 mod recvmsg;
+mod sendto;
 
-pub use parallel_sendmsg::ParallelSendmsgBatchSender;
 pub use recvmsg::RecvmsgReceiver;
+pub use sendto::SendtoBatchSender;

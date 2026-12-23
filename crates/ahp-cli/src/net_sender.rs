@@ -657,7 +657,7 @@ fn timestamp_us() -> u64 {
 // Note: the local `BatchSender` (sendmmsg) and `GsoBatchSender` types were
 // removed during the platform-net refactor. Their functionality is now provided by
 // `ahp_platform_net::create_best_sender`, which selects between Linux GSO,
-// Linux sendmmsg, Windows USO, and macOS parallel sendmsg at runtime.
+// Linux sendmmsg, Windows USO, and macOS sendto at runtime.
 // The cross-platform path is reached via `PacketSender::Platform`.
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1408,10 +1408,10 @@ impl Drop for PacedSender {
 ///
 /// `Platform` is the cross-platform default — delegates to one of the
 /// `ahp-platform-net` backends (Linux GSO/sendmmsg, Windows USO, macOS
-/// parallel sendmsg). The other variants are Linux-only specializations
+/// sendto). The other variants are Linux-only specializations
 /// that bypass the trait abstraction for direct buffer manipulation.
 enum PacketSender {
-    /// Cross-platform batched sender (Linux GSO/sendmmsg, Windows USO, macOS parallel sendmsg).
+    /// Cross-platform batched sender (Linux GSO/sendmmsg, Windows USO, macOS sendto).
     /// Second field is a reusable scratch buffer for packet encoding.
     Platform(Box<dyn PacketBatchSender>, Vec<u8>),
     #[cfg(target_os = "linux")]
@@ -1519,7 +1519,7 @@ fn data_header_aad(
 ///
 /// Backends that support post-stage mutation apply these via
 /// `modify_last_packet` after staging (`protect_last_packet_header` /
-/// `set_last_packet_flag`). Backends that don't (macOS parallel sendmsg)
+/// `set_last_packet_flag`). Backends that don't (macOS sendto)
 /// dispatch staged packets to worker threads immediately, so `stage_data`
 /// applies them to the encoded bytes before `stage()` when
 /// `supports_post_stage_mutation()` is false. Both paths run the same
@@ -1602,7 +1602,7 @@ impl PacketSender {
             }
         }
 
-        // Defer backend selection (GSO vs sendmmsg vs USO vs parallel-sendmsg)
+        // Defer backend selection (GSO vs sendmmsg vs USO vs sendto)
         // to ahp-platform-net's create_best_sender. The capacity is capped at
         // (65535 / segment_size) so a single GSO/USO submission stays under
         // the IP-fragmentation limit on backends that use segmentation offload.
@@ -1672,7 +1672,7 @@ impl PacketSender {
                 // Delegate the in-place mutation to the trait — backends that
                 // buffer contiguously (Linux GSO/sendmmsg, Windows USO) hand
                 // back a slice into their internal buffer; async backends
-                // (macOS parallel sendmsg) return false here, in which case
+                // (macOS sendto) return false here, in which case
                 // `stage_data` has already applied the transform pre-stage.
                 s.modify_last_packet(&mut |pkt: &mut [u8]| {
                     HeaderTransforms { hp: Some(hp), flags: 0 }.apply(pkt);
@@ -1708,7 +1708,7 @@ impl PacketSender {
     fn set_last_packet_flag(&mut self, flag: u16) {
         match self {
             PacketSender::Platform(s, _) => {
-                // Async backends (macOS parallel sendmsg) return false here,
+                // Backends without it (macOS sendto) return false here,
                 // in which case `stage_data` has already applied the flag
                 // pre-stage.
                 s.modify_last_packet(&mut |pkt: &mut [u8]| {

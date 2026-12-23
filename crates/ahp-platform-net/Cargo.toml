@@ -1,6 +1,6 @@
 [package]
 name = "ahp-platform-net"
-description = "Cross-platform UDP batched send abstraction (Linux GSO, Windows USO, macOS parallel sendmsg)"
+description = "Cross-platform UDP batched send abstraction (Linux GSO, Windows USO, macOS sendto)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -24,4 +24,3 @@ windows-sys = { version = "0.59", features = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
-crossbeam-channel = "0.5"

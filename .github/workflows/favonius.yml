@@ -210,7 +210,7 @@ jobs:
       - name: Test ahp-platform-net
         # cross_platform_loopback exercises both directions of the
         # abstraction on each OS: create_best_sender (Linux GSO/sendmmsg,
-        # Windows USO/sendto-loop, macOS parallel sendmsg) and
+        # Windows USO/sendto-loop, macOS sendto-loop) and
         # create_best_receiver (Linux recvmmsg, Windows/macOS recvfrom),
         # round-tripping packets over a loopback UDP pair.
         run: cargo test -p ahp-platform-net

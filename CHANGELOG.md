@@ -59,6 +59,12 @@ in a minor release. See [Stability](#stability).
 
 ### Changed
 
+- **macOS sends on the calling thread.** Each flush used to go through four
+  worker threads sharing one socket, which the kernel serialises anyway, and
+  waited for one to be scheduled. On CI runners 200 MB over loopback now
+  takes 0.9 s instead of 1.7 s on arm64 and 2.3 s instead of 3.4 s on Intel.
+  On a machine with its CPU overloaded, the old handoff could cut a transfer
+  to about ten packets a second.
 - **`favonius resume <id>` and `POST /transfers/:id/resume` now say they are
   not supported** (HTTP 501). They used to answer success and mark the
   transfer `Resuming`, but nothing was ever restarted. To continue an

@@ -11,7 +11,7 @@
 //! Backends:
 //! - **Linux**: GSO (default), sendmmsg fallback
 //! - **Windows**: USO (UDP Send Offload, Win10 2004+), WSASendTo loop fallback
-//! - **macOS**: Parallel sendmsg with worker threads
+//! - **macOS**: one `sendto` per packet
 //!
 //! See `docs/OPTIMIZATION.md` for the technical background.
 
@@ -82,8 +82,8 @@ pub fn create_best_sender(
 
     #[cfg(target_os = "macos")]
     {
-        tracing::info!(backend = "macos/parallel-sendmsg", "selected send backend");
-        return Box::new(macos::ParallelSendmsgBatchSender::new(socket_fd, dest, batch_capacity));
+        tracing::info!(backend = "macos/sendto", "selected send backend");
+        return Box::new(macos::SendtoBatchSender::new(socket_fd, dest, batch_capacity));
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
