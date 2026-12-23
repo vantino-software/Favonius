@@ -9,7 +9,7 @@ in a minor release. See [Stability](#stability).
 
 ## Unreleased
 
-## [0.3.1] — 2026-11-15
+## [0.3.1] — 2026-12-23
 
 ### Fixed
 

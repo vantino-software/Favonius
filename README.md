@@ -1252,7 +1252,7 @@ crates/
   ahp-congestion      congestion-control profiles
   ahp-xdp             AF_XDP zero-copy transport
   ahp-platform-net    cross-platform UDP send + receive (Linux GSO/recvmmsg,
-                      Windows USO/recvfrom, macOS sendmsg/recvfrom)
+                      Windows USO/recvfrom, macOS sendto/recvfrom)
   ahp-compression     per-chunk zstd
   ahp-sync            Merkle tree for resume verification
   ahp-cli             sender CLI (favonius)
@@ -1282,7 +1282,7 @@ See [docs/BUILD.md](docs/BUILD.md) for Windows and macOS targets.
 Sender and daemon build and test on Linux, Windows and macOS; CI exercises
 all three. The kernel fast paths are selected per platform at runtime —
 GSO/`sendmmsg` and `recvmmsg` on Linux, USO and `recvfrom` on Windows,
-parallel `sendmsg` and `recvfrom` on macOS — so a build on any of them is
+one `sendto` per packet and `recvfrom` on macOS — so a build on any of them is
 functional, and Linux is the fastest of the three.
 
 Two facilities are Linux-only and compile out elsewhere: **AF_XDP
