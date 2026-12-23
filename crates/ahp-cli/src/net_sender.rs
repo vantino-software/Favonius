@@ -35,6 +35,21 @@ use std::sync::Arc;
 #[cfg(target_os = "linux")]
 use nix::sys::socket::{sendmmsg, MsgFlags, MultiHeaders, SockaddrStorage};
 
+/// Read one datagram if the kernel has one, without asking tokio.
+///
+/// `UdpSocket::try_recv_from` answers from tokio's cached readiness, which
+/// only the I/O driver refreshes. On a current-thread runtime the driver runs
+/// when the task awaits, and the send loop does not await while it has
+/// something to send. If flushing a window takes longer than the retransmit
+/// timeout there is always something to send, so every ACK sat unread in the
+/// kernel while the same chunks were retransmitted until the stall timeout.
+///
+/// The socket is non-blocking, so an empty queue is `WouldBlock`.
+fn recv_now(sock: &UdpSocket, buf: &mut [u8]) -> std::io::Result<usize> {
+    use std::io::Read;
+    (&*socket2::SockRef::from(sock)).read(buf)
+}
+
 /// Cross-platform handle conversion for `ahp_platform_net::create_best_sender`.
 #[cfg(unix)]
 fn raw_socket_handle(s: &UdpSocket) -> ahp_platform_net::RawSocket {
@@ -3636,7 +3651,7 @@ a time; retry when it is free",
                             t_stage + batch_pace
                         };
                         while Instant::now() < deadline {
-                            if let Ok((len, _)) = socket.try_recv_from(&mut recv_buf) {
+                            if let Ok(len) = recv_now(&socket, &mut recv_buf) {
                                 prof_fb_dgrams += 1;
                                 let t_fb = Instant::now();
                                 process_feedback(
@@ -3669,7 +3684,7 @@ a time; retry when it is free",
 
             // Drain any remaining ACKs / NACKs.
             let t_drain = Instant::now();
-            while let Ok((len, _)) = socket.try_recv_from(&mut recv_buf) {
+            while let Ok(len) = recv_now(&socket, &mut recv_buf) {
                 prof_fb_dgrams += 1;
                 process_feedback(
                     &recv_buf[..len],
@@ -3719,7 +3734,7 @@ a time; retry when it is free",
                     // Drain all remaining available ACKs before looping back
                     // to send — avoids re-entering the 20ms timeout when
                     // multiple ACKs arrived while we were blocked.
-                    while let Ok((len, _)) = socket.try_recv_from(&mut recv_buf) {
+                    while let Ok(len) = recv_now(&socket, &mut recv_buf) {
                         process_feedback(
                             &recv_buf[..len],
                             &mut streams, &mut in_flight,
@@ -4736,6 +4751,36 @@ fn process_nack(
 #[cfg(test)]
 mod tests {
     use super::parse_remote_dest_detailed as pd;
+
+    /// Feedback must be readable by a task that never awaits.
+    ///
+    /// The send loop is that task whenever it always has something to send.
+    /// On a current-thread runtime nothing else can run the I/O driver, so
+    /// tokio's own `try_recv_from` keeps reporting the socket empty.
+    #[test]
+    fn feedback_is_read_without_yielding_to_the_runtime() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            let mut buf = [0u8; 64];
+            let empty = super::recv_now(&sock, &mut buf).unwrap_err();
+            assert_eq!(empty.kind(), std::io::ErrorKind::WouldBlock);
+
+            // No await from here on.
+            peer.send_to(b"ack", sock.local_addr().unwrap()).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let n = loop {
+                match super::recv_now(&sock, &mut buf) {
+                    Ok(n) => break n,
+                    Err(e) => assert_eq!(e.kind(), std::io::ErrorKind::WouldBlock),
+                }
+                assert!(std::time::Instant::now() < deadline, "the datagram was never seen");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            };
+            assert_eq!(&buf[..n], b"ack");
+        });
+    }
 
     /// A hostname must work. It did not, and the error message said it
     /// should — the one combination that misleads rather than merely

@@ -23,6 +23,14 @@ in a minor release. See [Stability](#stability).
   destination, so on macOS the data socket is no longer connected at all;
   the send backend also writes a connected socket without an address, and
   a send failure other than a full buffer is logged as a warning.
+- **A sender on a single-threaded runtime could stop reading ACKs.** The
+  send loop took feedback through tokio's cached readiness, which is only
+  refreshed when the task awaits, and the loop does not await while it has
+  something to send. When flushing took longer than the retransmit timeout
+  it resent the same chunks until the stall timeout, with every ACK unread.
+  It now reads the socket directly. The `favonius` command runs a
+  multi-threaded runtime, where another thread refreshes readiness; programs
+  calling `send_file` from a current-thread runtime were exposed.
 - **A Windows daemon refused every drive-letter destination.** It
   canonicalizes its `--dest-root` to the verbatim form (`\\?\C:\...`), and
   a destination written `C:\...` never compared as being under it, so every
